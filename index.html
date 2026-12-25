@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Progress</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:17px/1.45 system-ui,sans-serif;background:Canvas;color:CanvasText}
+form{width:min(22rem,calc(100vw - 3rem));display:grid;gap:.8rem}
+h1{font-size:1.25rem;margin:0}
+input[type=password]{font:inherit;padding:.7rem .8rem;border:1px solid color-mix(in srgb,CanvasText 35%,transparent);border-radius:.5rem;background:Canvas;color:CanvasText}
+button{font:inherit;font-weight:600;padding:.7rem .8rem;border:0;border-radius:.5rem;background:#1F6F62;color:#fff}
+button:disabled{opacity:.6}
+label.keep{display:flex;gap:.5rem;align-items:center;font-size:.95rem}
+p{margin:0;min-height:1.4em;font-size:.95rem}
+:focus-visible{outline:3px solid #1F6F62;outline-offset:2px}
+</style></head><body>
+<form id="f" autocomplete="on">
+<h1>Progress</h1>
+<label for="p">Password</label>
+<input id="p" type="password" autocomplete="current-password" required autofocus>
+<label class="keep"><input id="k" type="checkbox" checked> Stay open on this device</label>
+<button id="b">Open</button>
+<p id="m" role="status"></p>
+</form>
+<script>
+const SALT=new TextEncoder().encode('harness-progress-v1'),ITER=600000,KEEP='progress-key';
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),hex=u=>btoa(String.fromCharCode(...u));
+async function derive(pw){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
+ return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:SALT,iterations:ITER,hash:'SHA-256'},k,256))}
+async function open_(raw,blob){const d=b64(blob.trim()),k=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+ return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(0,12)},k,d.slice(12)))}
+const load=async()=>{const r=await fetch('page.enc?'+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('load');return r.text()};
+let shown=null;
+function show(html,blob){shown=blob;document.open();document.write(html);document.close();
+ setInterval(async()=>{try{const n=await load();if(n!==shown)location.reload()}catch{}},120000)}
+const m=document.getElementById('m'),f=document.getElementById('f'),bt=document.getElementById('b');
+(async()=>{const kept=localStorage.getItem(KEEP);if(!kept)return;
+ try{const blob=await load();show(await open_(b64(kept),blob),blob)}catch(e){if(e.message!=='load')localStorage.removeItem(KEEP)}})();
+f.onsubmit=async e=>{e.preventDefault();bt.disabled=true;m.textContent='Opening.';
+ try{const blob=await load(),raw=await derive(document.getElementById('p').value);let html;
+  try{html=await open_(raw,blob)}catch{m.textContent='That password does not open this page.';bt.disabled=false;return}
+  if(document.getElementById('k').checked)localStorage.setItem(KEEP,hex(raw));show(html,blob)}
+ catch{m.textContent='The page could not be loaded. Try again in a minute.';bt.disabled=false}};
+</script></body></html>
